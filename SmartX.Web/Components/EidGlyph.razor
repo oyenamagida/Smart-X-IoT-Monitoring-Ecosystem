@@ -1,0 +1,140 @@
+@* 
+    Ecological Interface Design (EID) configural display.
+    All of a sensor's telemetry axes are mapped onto one shared polygon
+    shape so that "normal" reads as a regular ring and any deviation reads
+    as a visibly distorted shape (the core EID benefit: pattern
+    recognition over reading individual numbers). Axes for a metric that
+    has stopped reporting are drawn hatched/greyed rather than just
+    omitted, so "abnormal value" is visually distinct from "no data at
+    all" per the research report's anomaly-detection requirement.
+*@
+
+<div class="eid-glyph" @onclick="ToggleExpanded">
+    <svg viewBox="0 0 220 220" width="180" height="180">
+        <!-- Normal band ring (reference shape) -->
+        <polygon points="@NormalBandPoints" class="eid-normal-band" />
+
+        <!-- Axis lines + labels -->
+        @for (var i = 0; i < Metrics.Count; i++)
+        {
+            var axis = AxisEndpoint(i);
+            <line x1="110" y1="110" x2="@axis.x" y2="@axis.y" class="eid-axis-line" />
+        }
+
+        <!-- Live shape: one segment per axis, styled per-axis for abnormal / offline -->
+        @for (var i = 0; i < Metrics.Count; i++)
+        {
+            var next = (i + 1) % Metrics.Count;
+            var p1 = VertexPoint(i);
+            var p2 = VertexPoint(next);
+            var segmentClass = SegmentClass(Metrics[i], Metrics[next]);
+            <line x1="@p1.x" y1="@p1.y" x2="@p2.x" y2="@p2.y" class="@segmentClass" />
+        }
+
+        @for (var i = 0; i < Metrics.Count; i++)
+        {
+            var p = VertexPoint(i);
+            var dotClass = VertexClass(Metrics[i]);
+            <circle cx="@p.x" cy="@p.y" r="4" class="@dotClass" />
+        }
+    </svg>
+
+    <div class="eid-legend">
+        @for (var i = 0; i < Metrics.Count; i++)
+        {
+            var m = Metrics[i];
+            <div class="eid-legend-row">
+                <span class="eid-legend-dot @VertexClass(m)"></span>
+                <span class="eid-legend-name">@m.MetricName</span>
+                @if (!m.IsReporting)
+                {
+                    <span class="eid-badge eid-badge--offline">no data</span>
+                }
+                else if (m.IsAbnormal)
+                {
+                    <span class="eid-badge eid-badge--abnormal">abnormal</span>
+                }
+                <Sparkline Values="m.RecentHistory" Width="60" Height="18" />
+            </div>
+        }
+    </div>
+
+    @if (_expanded)
+    {
+        <div class="eid-raw-payload">
+            <h4>Raw values</h4>
+            <table>
+                <tbody>
+                    @foreach (var m in Metrics)
+                    {
+                        <tr>
+                            <td>@m.MetricName</td>
+                            <td>@m.NormalizedValue.ToString("0.00")</td>
+                            <td>@(m.IsReporting ? "reporting" : "offline")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<EidMetricPoint> Metrics { get; set; } = new();
+
+    private bool _expanded;
+    private const double CenterX = 110, CenterY = 110, MaxRadius = 90;
+
+    private void ToggleExpanded() => _expanded = !_expanded;
+
+    private double AngleFor(int index) =>
+        (Math.PI * 2 * index / Math.Max(Metrics.Count, 1)) - (Math.PI / 2);
+
+    private (double x, double y) AxisEndpoint(int index)
+    {
+        var angle = AngleFor(index);
+        return (CenterX + MaxRadius * Math.Cos(angle), CenterY + MaxRadius * Math.Sin(angle));
+    }
+
+    private (double x, double y) VertexPoint(int index)
+    {
+        var metric = Metrics[index];
+        var angle = AngleFor(index);
+        // Offline metrics are pinned to the center — visually collapsing
+        // that axis, distinct from a low-but-reporting value which still
+        // sits somewhere along the ray.
+        var radius = metric.IsReporting ? metric.NormalizedValue * MaxRadius : 6;
+        return (CenterX + radius * Math.Cos(angle), CenterY + radius * Math.Sin(angle));
+    }
+
+    private string NormalBandPoints
+    {
+        get
+        {
+            var pts = new List<string>();
+            for (var i = 0; i < Metrics.Count; i++)
+            {
+                var angle = AngleFor(i);
+                var mid = (Metrics[i].NormalMin + Metrics[i].NormalMax) / 2.0;
+                var x = CenterX + mid * MaxRadius * Math.Cos(angle);
+                var y = CenterY + mid * MaxRadius * Math.Sin(angle);
+                pts.Add($"{x:0.#},{y:0.#}");
+            }
+            return string.Join(" ", pts);
+        }
+    }
+
+    private static string SegmentClass(EidMetricPoint a, EidMetricPoint b)
+    {
+        if (!a.IsReporting || !b.IsReporting) return "eid-segment eid-segment--offline";
+        if (a.IsAbnormal || b.IsAbnormal) return "eid-segment eid-segment--abnormal";
+        return "eid-segment eid-segment--normal";
+    }
+
+    private static string VertexClass(EidMetricPoint m)
+    {
+        if (!m.IsReporting) return "eid-vertex eid-vertex--offline";
+        if (m.IsAbnormal) return "eid-vertex eid-vertex--abnormal";
+        return "eid-vertex eid-vertex--normal";
+    }
+}

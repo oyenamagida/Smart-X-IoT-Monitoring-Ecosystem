@@ -1,0 +1,75 @@
+<div class="dev-card dev-card--@Css @(Selected ? "dev-card--selected" : "")" role="button" tabindex="0"
+     @onclick="() => OnSelect.InvokeAsync(Device.MacAddress)"
+     @onkeydown="OnKey">
+    <div class="dev-head">
+        <span class="dev-name">@CategoryIcon @Name</span>
+        <StatusBadge State="Device.AlertState" />
+    </div>
+    <div class="dev-mac">@Device.MacAddress · @Device.Category</div>
+
+    @if (Flagged)
+    {
+        <div class="chip chip--flag" title="Flagged by the automated insights engine">⚑ Flagged by engine</div>
+    }
+
+    @if (Device.IsActuator)
+    {
+        <div class="dev-value dev-value--state">
+            @(Device.ActuatorState == true ? "ON" : "OFF")
+            <span class="dev-metric">@(Device.LastReading is null ? "state" : MetricFormat.Label(Device.LastReading.MetricName))</span>
+        </div>
+    }
+    else if (Device.LastReading is { } r)
+    {
+        <div class="dev-value @(Device.AlertState == AlertState.Disconnected ? "dev-value--stale" : "")">
+            @MetricFormat.Format(r.MetricName, r.Value)
+            <span class="dev-metric">@MetricFormat.Label(r.MetricName)</span>
+        </div>
+        <Sparkline Values="History" Width="120" Height="24" />
+    }
+    else
+    {
+        <div class="dev-value dev-value--stale">no data yet</div>
+    }
+
+    @if (Device.AlertState == AlertState.Disconnected)
+    {
+        <div class="dev-note">Sensor stopped reporting. Shown value is the last known one.</div>
+    }
+    else if (Device.ActiveAlerts.Count > 0)
+    {
+        <div class="dev-note dev-note--critical">@string.Join(", ", Device.ActiveAlerts.Select(a => a.ToString()))</div>
+    }
+
+    <div class="dev-seen">@(Device.LastSeen is { } seen ? "last seen " + seen.ToLocalTime().ToString("HH:mm:ss") : "never seen")</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public DeviceStateDto Device { get; set; } = default!;
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public bool Flagged { get; set; }
+    [Parameter] public IReadOnlyList<double> History { get; set; } = Array.Empty<double>();
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+
+    private string Name => string.IsNullOrEmpty(Device.Location) ? Device.MacAddress : Device.Location;
+
+    private string Css => Device.AlertState switch
+    {
+        AlertState.Critical => "critical",
+        AlertState.Disconnected => "disconnected",
+        _ => Flagged ? "flagged" : "normal"
+    };
+
+    private string CategoryIcon => Device.Category switch
+    {
+        SensorCategory.PowerConsumption => "⚡",
+        SensorCategory.Environmental => "🌱",
+        _ => "⚙"
+    };
+
+    private async Task OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key is "Enter" or " ")
+            await OnSelect.InvokeAsync(Device.MacAddress);
+    }
+}

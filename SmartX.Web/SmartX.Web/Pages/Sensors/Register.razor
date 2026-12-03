@@ -1,0 +1,144 @@
+@page "/sensors/register"
+@inject ISensorApiClient SensorApi
+@inject NavigationManager Nav
+
+<h1>Register Sensor</h1>
+
+<EditForm Model="_form" OnValidSubmit="HandleSubmit">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="form-field">
+        <label for="mac">MAC Address</label>
+        <InputText id="mac" @bind-Value="_form.MacAddress" placeholder="AA:BB:CC:DD:EE:FF" />
+    </div>
+
+    <div class="form-field">
+        <label for="category">Category</label>
+        <InputSelect id="category" @bind-Value="_form.Category">
+            @foreach (var category in Enum.GetValues<SensorCategory>())
+            {
+                <option value="@category">@category</option>
+            }
+        </InputSelect>
+    </div>
+
+    <div class="form-field">
+        <label>Deployment Location (most specific first)</label>
+        @for (var i = 0; i < _form.LocationChain.Count; i++)
+        {
+            var index = i;
+            <div class="location-level">
+                <input type="text"
+                       value="@_form.LocationChain[index]"
+                       @oninput="e => _form.LocationChain[index] = e.Value?.ToString() ?? string.Empty"
+                       placeholder="@LevelPlaceholder(index)" />
+                @if (_form.LocationChain.Count > 1 && index == _form.LocationChain.Count - 1)
+                {
+                    <button type="button" class="btn-link" @onclick="RemoveLevel">Remove</button>
+                }
+            </div>
+        }
+        @if (_form.LocationChain.Count < 3)
+        {
+            <button type="button" class="btn-link" @onclick="AddLevel">+ Add parent location</button>
+        }
+    </div>
+
+    <div class="form-field">
+        <label for="attachments">Attachments (config files, photos, hardware logs)</label>
+        <InputFile id="attachments" multiple OnChange="HandleFilesSelected" />
+        @if (_form.Attachments.Count > 0)
+        {
+            <ul class="attachment-preview">
+                @foreach (var file in _form.Attachments)
+                {
+                    <li>@file.Name (@(file.Size / 1024) KB)</li>
+                }
+            </ul>
+        }
+    </div>
+
+    @if (!string.IsNullOrEmpty(_error))
+    {
+        <div class="alert alert-error">@_error</div>
+    }
+
+    <button type="submit" class="btn-primary" disabled="@_submitting">
+        @(_submitting ? "Registering..." : "Register Sensor")
+    </button>
+</EditForm>
+
+@if (_created is not null)
+{
+    <div class="alert alert-success">
+        <h3>Sensor Registered</h3>
+        <p><strong>Id:</strong> @_created.Id</p>
+        <p><strong>MAC:</strong> @_created.MacAddress</p>
+        <p><strong>Category:</strong> @_created.Category</p>
+        <p><strong>Registered:</strong> @_created.RegisteredAt</p>
+        <button class="btn-link" @onclick="GoToList">View sensor list &rarr;</button>
+    </div>
+}
+
+@code {
+    private SensorRegistrationFormModel _form = new();
+    private string? _error;
+    private bool _submitting;
+    private CreateSensorResponseDto? _created;
+
+    private static string LevelPlaceholder(int index) => index switch
+    {
+        0 => "Sub-Zone (e.g. Rack 3)",
+        1 => "Zone (e.g. Greenhouse B)",
+        _ => "Facility (e.g. North Campus)"
+    };
+
+    private void AddLevel()
+    {
+        if (_form.LocationChain.Count < 3)
+            _form.LocationChain.Add(string.Empty);
+    }
+
+    private void RemoveLevel()
+    {
+        if (_form.LocationChain.Count > 1)
+            _form.LocationChain.RemoveAt(_form.LocationChain.Count - 1);
+    }
+
+    private void HandleFilesSelected(InputFileChangeEventArgs e)
+    {
+        _form.Attachments = e.GetMultipleFiles(maximumFileCount: 10).ToList();
+    }
+
+    private async Task HandleSubmit()
+    {
+        _submitting = true;
+        _error = null;
+        _created = null;
+
+        try
+        {
+            var result = await SensorApi.CreateAsync(_form);
+            if (result.Success)
+            {
+                _created = result.Value;
+                _form = new SensorRegistrationFormModel();
+            }
+            else
+            {
+                _error = result.Error ?? "Registration failed.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not reach the API: {ex.Message}";
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    private void GoToList() => Nav.NavigateTo("sensors");
+}

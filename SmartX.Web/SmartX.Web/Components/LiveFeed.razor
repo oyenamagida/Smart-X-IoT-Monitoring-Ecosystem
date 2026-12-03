@@ -1,0 +1,57 @@
+@inherits LiveComponentBase
+
+<div class="panel">
+    <h3>Live feed <span class="count-pill">@_items.Count</span></h3>
+    <label class="feed-toggle">
+        <input type="checkbox" @bind="_importantOnly" /> Critical alerts and events only
+    </label>
+
+    @if (_items.Count == 0)
+    {
+        <p class="muted">Waiting for readings…</p>
+    }
+    else
+    {
+        <ul class="feed">
+            @foreach (var item in _items)
+            {
+                <li class="feed-row feed-row--@Css(item.Kind)" @key="item">
+                    <span class="feed-time">@item.Time.ToLocalTime().ToString("HH:mm:ss")</span>
+                    <span class="status-icon" aria-hidden="true">@Icon(item.Kind)</span>
+                    <span class="feed-device">@item.DeviceName</span>
+                    <span class="feed-text">@item.Text</span>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private const int MaxRendered = 80;   // the buffer holds 200; the DOM only needs the newest rows
+    private bool _importantOnly;
+
+    private IReadOnlyList<LiveFeedItem> _items =>
+        State.GetFeed()
+            .Where(i => !_importantOnly || i.Kind != FeedKind.Reading)
+            .Take(MaxRendered)
+            .ToList();
+
+    private static string Css(FeedKind kind) => kind switch
+    {
+        FeedKind.Critical => "critical",
+        FeedKind.Disconnected => "disconnected",
+        FeedKind.Connected or FeedKind.AlertCleared => "recovered",
+        FeedKind.Command or FeedKind.Undo => "command",
+        _ => "reading"
+    };
+
+    private static string Icon(FeedKind kind) => kind switch
+    {
+        FeedKind.Critical => "▲",
+        FeedKind.Disconnected => "✖",
+        FeedKind.Connected or FeedKind.AlertCleared => "✔",
+        FeedKind.Command => "⚙",
+        FeedKind.Undo => "↶",
+        _ => "·"
+    };
+}

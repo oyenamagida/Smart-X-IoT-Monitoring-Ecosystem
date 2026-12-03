@@ -1,0 +1,124 @@
+@inherits LiveComponentBase
+@inject Microsoft.Extensions.Options.IOptions<LiveOptions> Options
+
+@* The Part 1 configural (EID) widgets, now driven by live state: one glyph per device family, one axis per device.
+   A spike or a dry probe pulls its vertex out of the normal band (distorted shape); a device that stopped reporting is
+   pinned to the centre and labelled "no data", which is different from an abnormal value. *@
+<div class="panel">
+    <h3>Configural overview (EID)</h3>
+
+    @if (State.ConnectionStatus != HubConnectionStatus.Connected)
+    {
+        <div class="alert alert-warning" role="status">
+            ⚠ The live link to the API is @(State.ConnectionStatus == HubConnectionStatus.Disconnected ? "down" : "being re-established"):
+            shapes show the last known values. This is the system pausing, not necessarily the sensors.
+        </div>
+    }
+
+    <div class="eid-grid eid-grid--live">
+        @foreach (var group in Groups)
+        {
+            <div class="eid-card @(group.Summary.IsFullyOffline ? "eid-card--offline" : group.Summary.HasAnomaly ? "eid-card--anomaly" : "")">
+                <h4>@group.Title</h4>
+                <p class="eid-status @StatusCss(group.Summary)">@StatusText(group.Summary)</p>
+                @if (group.Summary.Metrics.Count >= 3)
+                {
+                    <EidGlyph Metrics="group.Summary.Metrics" />
+                }
+                else
+                {
+                    <ul class="plain-list">
+                        @foreach (var m in group.Summary.Metrics)
+                        {
+                            <li>@m.MetricName: @(m.IsReporting ? (m.IsAbnormal ? "abnormal" : "normal") : "no data")</li>
+                        }
+                    </ul>
+                }
+            </div>
+        }
+    </div>
+
+    @if (_actuators.Count > 0)
+    {
+        <div class="actuator-strip">
+            <span class="muted">Actuators:</span>
+            @foreach (var a in _actuators)
+            {
+                <span class="state-pill state-pill--@(a.ActuatorState == true ? "on" : "off") @(a.AlertState == AlertState.Disconnected ? "state-pill--stale" : "")">
+                    @(a.AlertState == AlertState.Disconnected ? "✖" : a.ActuatorState == true ? "●" : "○") @a.Location
+                    @(a.AlertState == AlertState.Disconnected ? "no data" : a.ActuatorState == true ? "ON" : "OFF")
+                </span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private record Group(string Title, SensorCoverageSummary Summary);
+
+    private IReadOnlyList<DeviceStateDto> _actuators =>
+        State.GetAllDevices().Where(d => d.IsActuator).ToList();
+
+    private IEnumerable<Group> Groups
+    {
+        get
+        {
+            var devices = State.GetAllDevices();
+            var o = Options.Value;
+
+            // Display ranges: the contract exposes no thresholds, so the bands come from configuration.
+            yield return Build("Power load (W)", devices.Where(d => d.Category == SensorCategory.PowerConsumption),
+                scaleMax: o.PowerMaxWatts, bandMin: 0.05, bandMax: o.PowerCriticalWatts / o.PowerMaxWatts);
+
+            yield return Build("Soil moisture (%)", devices.Where(d => d.Category == SensorCategory.Environmental),
+                scaleMax: 100, bandMin: o.MoistureCriticalPercent / 100.0, bandMax: 0.9);
+        }
+    }
+
+    private Group Build(string title, IEnumerable<DeviceStateDto> devices, double scaleMax, double bandMin, double bandMax)
+    {
+        var summary = new SensorCoverageSummary { DisplayName = title };
+
+        foreach (var d in devices)
+        {
+            var metric = d.LastReading?.MetricName ?? "";
+            var hasValue = d.LastReading is not null && MetricFormat.TryNumber(d.LastReading.Value, out _);
+            MetricFormat.TryNumber(d.LastReading?.Value ?? "0", out var value);
+
+            var history = State.GetHistory(d.MacAddress, metric)
+                .Select(v => Math.Clamp(v / scaleMax, 0, 1)).TakeLast(8).ToList();
+
+            summary.Metrics.Add(new EidMetricPoint
+            {
+                MetricName = string.IsNullOrEmpty(d.Location) ? d.MacAddress : d.Location,
+                NormalizedValue = Math.Clamp(value / scaleMax, 0, 1),
+                NormalMin = bandMin,
+                NormalMax = bandMax,
+                // "Sensor stopped reporting" comes from the API's disconnect state, not from a guess about stale timestamps.
+                IsReporting = hasValue && d.AlertState != AlertState.Disconnected,
+                IsAlerting = d.ActiveAlerts.Any(a => a != AlertType.Disconnected),
+                RecentHistory = history
+            });
+        }
+
+        return new Group(title, summary);
+    }
+
+    private static string StatusCss(SensorCoverageSummary s) =>
+        s.IsFullyOffline ? "eid-status--offline" : s.HasAnomaly ? "eid-status--anomaly" : "eid-status--normal";
+
+    private static string StatusText(SensorCoverageSummary s)
+    {
+        var abnormal = s.Metrics.Count(m => m.IsAbnormal);
+        var silent = s.Metrics.Count(m => !m.IsReporting);
+
+        if (s.Metrics.Count == 0) return "No devices";
+        if (s.IsFullyOffline) return "✖ Not reporting";
+        if (abnormal == 0 && silent == 0) return "✔ Nominal";
+
+        var parts = new List<string>();
+        if (abnormal > 0) parts.Add($"▲ {abnormal} abnormal");
+        if (silent > 0) parts.Add($"✖ {silent} not reporting");
+        return string.Join(" · ", parts);
+    }
+}

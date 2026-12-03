@@ -1,0 +1,96 @@
+@* Part 3: renders the mesh as inline SVG (no charting dependency). Status is never colour-only: every node also
+   carries an icon (✓ / ✖ / ?) and a text label, per the Part 1 EID visual language ("the system stopped" vs
+   "the sensor stopped reporting"). *@
+
+<svg viewBox="0 0 760 580" class="topo-svg" width="100%">
+    @* Edges: plain mesh links first, then MST edges and the tracked route drawn on top so they are never hidden. *@
+    @foreach (var edge in Topology?.Edges ?? new())
+    {
+        var a = NodeOf(edge.FromMac);
+        var b = NodeOf(edge.ToMac);
+        if (a is null || b is null) continue;
+
+        <line x1="@a.X" y1="@a.Y" x2="@b.X" y2="@b.Y" class="topo-edge" />
+    }
+
+    @if (ShowMst && MstEdges is not null)
+    {
+        foreach (var edge in MstEdges)
+        {
+            var a = NodeOf(edge.FromMac);
+            var b = NodeOf(edge.ToMac);
+            if (a is null || b is null) continue;
+
+            <line x1="@a.X" y1="@a.Y" x2="@b.X" y2="@b.Y" class="topo-edge topo-edge--mst" />
+        }
+    }
+
+    @if (HighlightedPath is { Count: > 1 })
+    {
+        for (var i = 0; i < HighlightedPath.Count - 1; i++)
+        {
+            var a = NodeOf(HighlightedPath[i]);
+            var b = NodeOf(HighlightedPath[i + 1]);
+            if (a is null || b is null) continue;
+
+            <line x1="@a.X" y1="@a.Y" x2="@b.X" y2="@b.Y" class="topo-edge topo-edge--route" />
+        }
+    }
+
+    @* Nodes on top of every edge. *@
+    @foreach (var node in Topology?.Nodes ?? new())
+    {
+        var cls = NodeClass(node);
+        <g class="@cls" @onclick="() => OnNodeSelected.InvokeAsync(node.Mac)" style="cursor:pointer">
+            @if (node.Role == MeshNodeRole.Gateway)
+            {
+                <rect x="@(node.X - 16)" y="@(node.Y - 16)" width="32" height="32" rx="6" class="topo-node-shape" />
+            }
+            else
+            {
+                <circle cx="@node.X" cy="@node.Y" r="14" class="topo-node-shape" />
+            }
+            <text x="@node.X" y="@(node.Y + 4)" class="topo-node-icon" text-anchor="middle">@IconFor(node)</text>
+            <text x="@node.X" y="@(node.Y + 30)" class="topo-node-label" text-anchor="middle">@node.Name</text>
+        </g>
+    }
+</svg>
+
+<div class="topo-legend">
+    <span class="topo-legend-item"><span class="topo-legend-dot topo-legend-dot--normal"></span>✓ Online</span>
+    <span class="topo-legend-item"><span class="topo-legend-dot topo-legend-dot--critical"></span>✖ Down</span>
+    <span class="topo-legend-item"><span class="topo-legend-dot topo-legend-dot--flag"></span>? Unreachable</span>
+    @if (ShowMst)
+    {
+        <span class="topo-legend-item"><span class="topo-legend-line topo-legend-line--mst"></span>MST route</span>
+    }
+    @if (HighlightedPath is { Count: > 1 })
+    {
+        <span class="topo-legend-item"><span class="topo-legend-line topo-legend-line--route"></span>Tracked route</span>
+    }
+</div>
+
+@code {
+    [Parameter] public MeshTopologyDto? Topology { get; set; }
+    [Parameter] public List<MeshMstEdgeDto>? MstEdges { get; set; }
+    [Parameter] public bool ShowMst { get; set; }
+    [Parameter] public List<string>? HighlightedPath { get; set; }
+    [Parameter] public List<string> UnreachableMacs { get; set; } = new();
+    [Parameter] public string? SelectedMac { get; set; }
+    [Parameter] public EventCallback<string> OnNodeSelected { get; set; }
+
+    private MeshNodeDto? NodeOf(string mac) =>
+        Topology?.Nodes.FirstOrDefault(n => string.Equals(n.Mac, mac, StringComparison.OrdinalIgnoreCase));
+
+    private bool IsUnreachable(MeshNodeDto node) =>
+        UnreachableMacs.Any(m => string.Equals(m, node.Mac, StringComparison.OrdinalIgnoreCase));
+
+    private string NodeClass(MeshNodeDto node)
+    {
+        var state = node.Status == MeshNodeStatus.Down ? "down" : IsUnreachable(node) ? "unreachable" : "online";
+        var selected = string.Equals(node.Mac, SelectedMac, StringComparison.OrdinalIgnoreCase) ? " topo-node--selected" : "";
+        return $"topo-node topo-node--{state}{selected}";
+    }
+
+    private static string IconFor(MeshNodeDto node) => node.Status == MeshNodeStatus.Down ? "✖" : "✓";
+}

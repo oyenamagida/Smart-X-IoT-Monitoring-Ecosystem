@@ -1,0 +1,114 @@
+@inject Microsoft.Extensions.Options.IOptions<LiveOptions> Options
+
+@* Dependency-free SVG chart. A few hundred points render as a single <polyline>, so it stays cheap. *@
+@if (Readings.Count < 2)
+{
+    <p class="muted">Not enough readings in this range yet.</p>
+}
+else
+{
+    <svg viewBox="0 0 @W @H" class="timeline" role="img" aria-label="@Label timeline">
+        <rect x="@PadL" y="@PadT" width="@(W - PadL - PadR)" height="@(H - PadT - PadB)" class="tl-plot" />
+
+        @* grid + y labels *@
+        @foreach (var tick in YTicks)
+        {
+            var y = Y(tick);
+            <line x1="@PadL" x2="@(W - PadR)" y1="@y" y2="@y" class="tl-grid" />
+            <g><text x="@(PadL - 6)" y="@(y + 4)" class="tl-label" text-anchor="end">@Fmt(tick)</text></g>
+        }
+
+        @if (CriticalLine is { } crit && crit >= _min && crit <= _max)
+        {
+            <line x1="@PadL" x2="@(W - PadR)" y1="@Y(crit)" y2="@Y(crit)" class="tl-critical" />
+            <g><text x="@(W - PadR - 4)" y="@(Y(crit) - 4)" class="tl-critical-label" text-anchor="end">critical @Fmt(crit)</text></g>
+        }
+
+        <polyline points="@Points" class="tl-line" />
+
+        @{ var last = Last; }
+        <circle cx="@last.x" cy="@last.y" r="4" class="tl-last" />
+
+        <text x="@PadL" y="@(H - 8)" class="tl-label">@Readings[0].Timestamp.ToLocalTime().ToString("HH:mm:ss")</text>
+        <text x="@(W - PadR)" y="@(H - 8)" class="tl-label" text-anchor="end">@Readings[^1].Timestamp.ToLocalTime().ToString("HH:mm:ss")</text>
+    </svg>
+    <p class="muted tl-meta">@Readings.Count points · latest @MetricFormat.Format(Metric ?? "", Readings[^1].Value)</p>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<SensorReading> Readings { get; set; } = Array.Empty<SensorReading>();
+    [Parameter] public string? Metric { get; set; }
+    [Parameter] public string Label { get; set; } = "Device";
+
+    private const double W = 720, H = 220, PadL = 48, PadR = 12, PadT = 12, PadB = 28;
+
+    private double _min, _max;
+    private bool _isBool;
+    private double[] _values = Array.Empty<double>();
+
+    protected override void OnParametersSet()
+    {
+        _values = Readings
+            .Select(r => MetricFormat.TryNumber(r.Value, out var v) ? v : double.NaN)
+            .ToArray();
+
+        _isBool = Readings.Count > 0 && Readings[0].ValueType == TelemetryValueType.Bool;
+
+        var finite = _values.Where(v => !double.IsNaN(v)).ToList();
+        if (finite.Count == 0) { _min = 0; _max = 1; return; }
+
+        _min = _isBool ? 0 : finite.Min();
+        _max = _isBool ? 1 : finite.Max();
+
+        var crit = CriticalLine;
+        if (crit is { } c) { _min = Math.Min(_min, c); _max = Math.Max(_max, c); }
+
+        var pad = (_max - _min) * 0.08;
+        if (pad == 0) pad = 1;
+        if (!_isBool) { _min -= pad; _max += pad; }
+    }
+
+    // Display thresholds come from configuration (the API contract does not expose its limits).
+    private double? CriticalLine => Metric?.ToLowerInvariant() switch
+    {
+        "power_wattage" => Options.Value.PowerCriticalWatts,
+        "soil_moisture" => Options.Value.MoistureCriticalPercent,
+        _ => null
+    };
+
+    private double X(int i) => PadL + (W - PadL - PadR) * i / Math.Max(1, Readings.Count - 1);
+    private double Y(double v) => PadT + (H - PadT - PadB) * (1 - (v - _min) / Math.Max(1e-9, _max - _min));
+
+    private string Points
+    {
+        get
+        {
+            var sb = new System.Text.StringBuilder();
+            double? prev = null;
+            for (var i = 0; i < _values.Length; i++)
+            {
+                if (double.IsNaN(_values[i])) continue;
+                var x = X(i); var y = Y(_values[i]);
+                // booleans are drawn as a step line so on/off reads as clear edges
+                if (_isBool && prev is { } py) sb.Append($"{x:0.#},{py:0.#} ");
+                sb.Append($"{x:0.#},{y:0.#} ");
+                prev = y;
+            }
+            return sb.ToString();
+        }
+    }
+
+    private (double x, double y) Last
+    {
+        get
+        {
+            for (var i = _values.Length - 1; i >= 0; i--)
+                if (!double.IsNaN(_values[i])) return (X(i), Y(_values[i]));
+            return (PadL, H - PadB);
+        }
+    }
+
+    private IEnumerable<double> YTicks => _isBool ? new[] { 0.0, 1.0 } : Enumerable.Range(0, 4).Select(i => _min + (_max - _min) * i / 3.0);
+
+    private string Fmt(double v) => _isBool ? (v >= 0.5 ? "ON" : "OFF") : v.ToString("0.#");
+}

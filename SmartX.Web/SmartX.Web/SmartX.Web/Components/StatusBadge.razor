@@ -1,0 +1,30 @@
+@* Status is never conveyed by colour alone: every state has an icon and a text label. *@
+<span class="status-badge status-badge--@Css" title="@Label">
+    <span class="status-icon" aria-hidden="true">@Icon</span>
+    <span class="status-label">@Label</span>
+</span>
+
+@code {
+    [Parameter] public AlertState State { get; set; }
+
+    private string Css => State switch
+    {
+        AlertState.Critical => "critical",
+        AlertState.Disconnected => "disconnected",
+        _ => "normal"
+    };
+
+    private string Icon => State switch
+    {
+        AlertState.Critical => "▲",
+        AlertState.Disconnected => "✖",
+        _ => "✔"
+    };
+
+    private string Label => State switch
+    {
+        AlertState.Critical => "CRITICAL",
+        AlertState.Disconnected => "DISCONNECTED",
+        _ => "Normal"
+    };
+}

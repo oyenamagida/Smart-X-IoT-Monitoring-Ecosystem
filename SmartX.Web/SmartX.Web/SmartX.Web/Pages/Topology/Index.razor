@@ -1,0 +1,319 @@
+@page "/topology"
+@inject IMeshApiClient Mesh
+@inject ISensorApiClient Sensors
+@inject ITelemetryApiClient Telemetry
+@inject ITelemetryHubService Hub
+@implements IAsyncDisposable
+
+<h1>Network Topology and Mesh Routing</h1>
+<p class="dashboard-subtitle">
+    The live mesh (Part 3): node status comes straight from the Part 2 disconnect alerts, so this view and the
+    Real-Time page can never disagree. Click a node (or type its MAC below) to track its route to the gateway
+    and see its telemetry history.
+</p>
+
+@if (_loading)
+{
+    <p>Loading topology…</p>
+}
+else
+{
+    <div class="live-top">
+        <div class="panel topo-panel">
+            <div class="panel-title-row">
+                <h3>Mesh graph</h3>
+                <label class="topo-toggle">
+                    <input type="checkbox" @bind="_showMst" />
+                    Show MST overlay @(_mst is not null ? $"(total cost {_mst.TotalWeight:0.0})" : "")
+                </label>
+            </div>
+            <TopologyGraph Topology="_topology" MstEdges="_mst?.Edges" ShowMst="_showMst"
+                HighlightedPath="_highlightedPath" UnreachableMacs="_connected?.Unreachable ?? new()"
+                SelectedMac="_selectedMac" OnNodeSelected="SelectNodeAsync" />
+        </div>
+
+        <div class="live-side">
+            <div class="panel">
+                <h3>Connected devices (BFS from gateway)</h3>
+                <h4>Reachable (@(_connected?.Connected.Count ?? 0))</h4>
+                <ul class="topo-list">
+                    @foreach (var mac in _connected?.Connected ?? new())
+                    {
+                        <li>@NameOf(mac) <span class="topo-mac">@mac</span></li>
+                    }
+                </ul>
+                <h4>Down (@(_connected?.Down.Count ?? 0))</h4>
+                <ul class="topo-list">
+                    @foreach (var mac in _connected?.Down ?? new())
+                    {
+                        <li>@NameOf(mac) <span class="topo-mac">@mac</span></li>
+                    }
+                </ul>
+                <h4>Unreachable (@(_connected?.Unreachable.Count ?? 0))</h4>
+                <ul class="topo-list">
+                    @foreach (var mac in _connected?.Unreachable ?? new())
+                    {
+                        <li>@NameOf(mac) <span class="topo-mac">@mac</span></li>
+                    }
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <h3>Track a route</h3>
+        <div class="topo-row">
+            <input class="topo-input" placeholder="MAC address, e.g. A6:CF:12:6E:9B:01" @bind="_routeInput" />
+            <button class="btn-primary" @onclick="() => SelectNodeAsync(_routeInput.Trim())">Track</button>
+            @if (_selectedMac is not null)
+            {
+                <button class="btn-danger" @onclick="FailSelectedAsync" disabled="@_busy">Fail node (demo)</button>
+                <button class="btn-primary" @onclick="RecoverSelectedAsync" disabled="@_busy">Recover node (demo)</button>
+            }
+        </div>
+
+        @if (_actionMessage is not null)
+        {
+            <p class="topo-mac">@_actionMessage</p>
+        }
+
+        @if (_route is not null)
+        {
+            <div class="topo-route-result">
+                <p><strong>@NameOf(_route.Mac)</strong> (@_route.Mac) — status: @_route.Status</p>
+
+                @if (_route.PrimaryAvailable)
+                {
+                    <p>Primary (MST) route: @string.Join(" → ", _route.PrimaryHops!.Select(NameOf))
+                        — @_route.PrimaryHopCount hop(s), cost @_route.PrimaryCost?.ToString("0.00")</p>
+                }
+                @if (_route.UsedAlternative)
+                {
+                    <p>Alternative route (avoids down nodes): @string.Join(" → ", _route.AlternativeHops!.Select(NameOf))
+                        — @_route.AlternativeHopCount hop(s), cost @_route.AlternativeCost?.ToString("0.00")</p>
+                }
+                @if (_route.Message is not null)
+                {
+                    <p class="topo-mac">@_route.Message</p>
+                }
+            </div>
+        }
+    </div>
+
+    @if (_selectedMac is not null)
+    {
+        <div class="panel">
+            <h3>Historical telemetry log — @NameOf(_selectedMac)</h3>
+
+            @if (_historyError is not null)
+            {
+                <p class="topo-mac">@_historyError</p>
+            }
+            else
+            {
+                <div class="topo-row">
+                    <label>From <input type="text" class="topo-input" placeholder="yyyy-MM-ddTHH:mm" @bind="_logFromStr" /></label>
+                    <label>To <input type="text" class="topo-input" placeholder="yyyy-MM-ddTHH:mm" @bind="_logToStr" /></label>
+                    <label>Metric <input class="topo-input" placeholder="e.g. power_wattage" @bind="_logMetric" style="min-width:160px" /></label>
+                    <button class="btn-primary" @onclick="RunLogQueryAsync">Run query</button>
+                    <button class="btn-primary" @onclick="RunBenchmarkAsync">Run benchmark</button>
+                </div>
+
+                <p class="topo-mac">
+                    @_logTotal matching row(s), query took @_logQueryMicros.ToString("0.0") µs.
+                    Page @_logPage of @Math.Max(1, (int)Math.Ceiling(_logTotal / (double)_logPageSize)).
+                </p>
+
+                @if (_benchmark is not null)
+                {
+                    <p class="topo-mac">
+                        Benchmark over the same range: AVL tree range query @_benchmark.TreeElapsedMicroseconds.ToString("0.0") µs
+                        vs. linear scan @_benchmark.LinearScanElapsedMicroseconds.ToString("0.0") µs
+                        (@_benchmark.MatchCount of @_benchmark.TotalReadingsForSensor readings; tree height @_benchmark.TreeHeight).
+                    </p>
+                }
+
+                <table class="topo-table">
+                    <thead>
+                        <tr><th>Timestamp (UTC)</th><th>Metric</th><th>Value</th><th>Unit</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in _logItems)
+                        {
+                            <tr>
+                                <td>@r.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                                <td>@r.MetricName</td>
+                                <td>@r.Value</td>
+                                <td>@r.Unit</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+
+                <div class="topo-row">
+                    <button class="btn-primary" disabled="@(_logPage <= 1)" @onclick="() => ChangePageAsync(-1)">Previous</button>
+                    <button class="btn-primary" disabled="@(_logPage * _logPageSize >= _logTotal)" @onclick="() => ChangePageAsync(1)">Next</button>
+                </div>
+            }
+        </div>
+    }
+}
+
+@code {
+    private bool _loading = true;
+    private bool _busy;
+    private MeshTopologyDto? _topology;
+    private MeshConnectedResultDto? _connected;
+    private MeshMstResultDto? _mst;
+    private bool _showMst = true;
+
+    private string _routeInput = "";
+    private string? _selectedMac;
+    private MeshRouteResultDto? _route;
+    private List<string>? _highlightedPath;
+    private string? _actionMessage;
+
+    private Guid? _selectedSensorId;
+    private string? _historyError;
+    private string _logFromStr = DateTime.UtcNow.AddHours(-6).ToString("yyyy-MM-ddTHH:mm");
+    private string _logToStr = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm");
+    private string? _logMetric;
+    private int _logPage = 1;
+    private const int _logPageSize = 25;
+    private int _logTotal;
+    private double _logQueryMicros;
+    private List<SensorReading> _logItems = new();
+    private TelemetryBenchmarkResultDto? _benchmark;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Idempotent and shared: no second SignalR connection is opened here (see MainLayout).
+        await Hub.EnsureStartedAsync();
+        Hub.TopologyChanged += OnTopologyChanged;
+
+        await LoadAllAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAllAsync()
+    {
+        _topology = await Mesh.GetTopologyAsync();
+        _connected = await Mesh.GetConnectedAsync();
+        _mst = await Mesh.GetMstAsync();
+    }
+
+    private void OnTopologyChanged(TopologyChangedEventDto e) =>
+        InvokeAsync(async () =>
+        {
+            await LoadAllAsync();
+            if (_selectedMac is not null)
+                await LoadRouteAsync(_selectedMac);
+            StateHasChanged();
+        });
+
+    private string NameOf(string mac) =>
+        _topology?.Nodes.FirstOrDefault(n => string.Equals(n.Mac, mac, StringComparison.OrdinalIgnoreCase))?.Name ?? mac;
+
+    private async Task SelectNodeAsync(string mac)
+    {
+        if (string.IsNullOrWhiteSpace(mac))
+            return;
+
+        _selectedMac = mac;
+        _routeInput = mac;
+        _actionMessage = null;
+        await LoadRouteAsync(mac);
+        await LoadHistoryForMacAsync(mac);
+    }
+
+    private async Task LoadRouteAsync(string mac)
+    {
+        _route = await Mesh.GetRouteAsync(mac);
+        _highlightedPath = _route?.PrimaryAvailable == true ? _route.PrimaryHops
+            : _route?.UsedAlternative == true ? _route.AlternativeHops
+            : null;
+    }
+
+    private async Task LoadHistoryForMacAsync(string mac)
+    {
+        _benchmark = null;
+        var sensor = await Sensors.GetByMacAsync(mac);
+        if (sensor is null)
+        {
+            _selectedSensorId = null;
+            _historyError = "This node has no telemetry history (it is the gateway, or not a registered sensor).";
+            return;
+        }
+
+        _historyError = null;
+        _selectedSensorId = sensor.Id;
+        _logPage = 1;
+        await RunLogQueryAsync();
+    }
+
+    private async Task RunLogQueryAsync()
+    {
+        if (_selectedSensorId is null)
+            return;
+
+        var from = ParseLocal(_logFromStr);
+        var to = ParseLocal(_logToStr);
+
+        var page = await Telemetry.GetLogAsync(_selectedSensorId.Value, from, to, _logMetric, _logPage, _logPageSize);
+        _logItems = page?.Items.ToList() ?? new List<SensorReading>();
+        _logTotal = page?.TotalCount ?? 0;
+        _logQueryMicros = page?.QueryMicroseconds ?? 0;
+    }
+
+    private async Task RunBenchmarkAsync()
+    {
+        if (_selectedSensorId is null)
+            return;
+
+        var from = ParseLocal(_logFromStr) ?? DateTime.UtcNow.AddHours(-6);
+        var to = ParseLocal(_logToStr) ?? DateTime.UtcNow;
+        _benchmark = await Telemetry.GetBenchmarkAsync(_selectedSensorId.Value, from, to, _logMetric);
+    }
+
+    private async Task ChangePageAsync(int delta)
+    {
+        _logPage = Math.Max(1, _logPage + delta);
+        await RunLogQueryAsync();
+    }
+
+    private static DateTime? ParseLocal(string value) =>
+        DateTime.TryParse(value, out var dt) ? DateTime.SpecifyKind(dt, DateTimeKind.Utc) : null;
+
+    private async Task FailSelectedAsync() => await RunActionAsync(Mesh.FailNodeAsync, "failed");
+    private async Task RecoverSelectedAsync() => await RunActionAsync(Mesh.RecoverNodeAsync, "recovered");
+
+    private async Task RunActionAsync(Func<string, CancellationToken, Task<MeshNodeActionResultDto?>> action, string verb)
+    {
+        if (_selectedMac is null || _busy)
+            return;
+
+        _busy = true;
+        try
+        {
+            var result = await action(_selectedMac, default);
+            _actionMessage = result is null
+                ? $"{NameOf(_selectedMac)} could not be {verb} (gateway, or not a registered device)."
+                : $"{NameOf(_selectedMac)} {verb}. Now {result.Status}.";
+
+            // The hub's topologyChanged event (fired by the API) will also trigger a reload; this refresh makes
+            // the click feel instant instead of waiting for the round trip.
+            await LoadAllAsync();
+            await LoadRouteAsync(_selectedMac);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Hub.TopologyChanged -= OnTopologyChanged;
+        return ValueTask.CompletedTask;
+    }
+}

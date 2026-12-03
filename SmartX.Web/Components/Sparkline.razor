@@ -1,0 +1,40 @@
+@if (Values.Count >= 2)
+{
+    <svg viewBox="0 0 @Width @Height" width="@Width" height="@Height" class="sparkline">
+        <polyline points="@PointsString" class="sparkline-line" />
+    </svg>
+}
+else
+{
+    <span class="sparkline-empty" title="Not enough history yet">&mdash;</span>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<double> Values { get; set; } = Array.Empty<double>();
+    [Parameter] public double Width { get; set; } = 60;
+    [Parameter] public double Height { get; set; } = 18;
+
+    private string PointsString
+    {
+        get
+        {
+            if (Values.Count < 2) return string.Empty;
+
+            var min = Values.Min();
+            var max = Values.Max();
+            var range = max - min;
+            if (range == 0) range = 1;
+
+            var step = Width / (Values.Count - 1);
+            var pts = new List<string>();
+            for (var i = 0; i < Values.Count; i++)
+            {
+                var x = i * step;
+                var normalized = (Values[i] - min) / range;
+                var y = Height - (normalized * Height);
+                pts.Add($"{x:0.#},{y:0.#}");
+            }
+            return string.Join(" ", pts);
+        }
+    }
+}

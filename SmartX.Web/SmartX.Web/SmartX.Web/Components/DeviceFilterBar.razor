@@ -1,0 +1,105 @@
+@inherits LiveComponentBase
+@inject Microsoft.Extensions.Options.IOptions<LiveOptions> Options
+
+<div class="panel filter-bar">
+    <div class="filter-fields">
+        <div class="form-field">
+            <label for="dev-search">Search (MAC, location or metric)</label>
+            <input id="dev-search" type="text" value="@State.Filter.Search" placeholder="e.g. pump, Field 1, soil_moisture"
+                   @oninput="OnSearchInput" autocomplete="off" />
+        </div>
+        <div class="form-field">
+            <label for="dev-category">Category</label>
+            <select id="dev-category" value="@(State.Filter.Category?.ToString() ?? "")" @onchange="OnCategoryChanged">
+                <option value="">All categories</option>
+                @foreach (var c in Enum.GetValues<SensorCategory>())
+                {
+                    <option value="@c">@c</option>
+                }
+            </select>
+        </div>
+        <div class="form-field">
+            <label for="dev-alert">Alert state</label>
+            <select id="dev-alert" value="@(State.Filter.AlertState?.ToString() ?? "")" @onchange="OnAlertChanged">
+                <option value="">Any state</option>
+                @foreach (var a in Enum.GetValues<AlertState>())
+                {
+                    <option value="@a">@a</option>
+                }
+            </select>
+        </div>
+        <button class="btn-secondary" @onclick="Clear" disabled="@(!State.FilterActive && State.Filter.IsEmpty)">Clear</button>
+    </div>
+
+    @if (State.FilterError is not null)
+    {
+        <div class="alert alert-error">@State.FilterError</div>
+    }
+    else if (State.FilterActive)
+    {
+        <p class="muted filter-summary">
+            Filter applied: @State.FilterResultCount result(s) at @State.FilterAppliedAt?.ToLocalTime().ToString("HH:mm:ss"). Values keep updating live.
+        </p>
+    }
+</div>
+
+@code {
+    private CancellationTokenSource? _debounce;
+
+    // Typing only stores the text; the API is called once, after the user pauses. Every call to the devices endpoint
+    // is recorded as a search by the API, so there are no speculative or per-keystroke requests.
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        State.SetSearchText(e.Value?.ToString());
+
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+        _debounce = new CancellationTokenSource();
+        _ = ApplyAfterDelayAsync(_debounce.Token);
+    }
+
+    private async Task ApplyAfterDelayAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(Options.Value.SearchDebounceMs, ct);
+            await State.ApplyFilterAsync(State.Filter, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // a newer keystroke (or leaving the page) replaced this request
+        }
+    }
+
+    private Task OnCategoryChanged(ChangeEventArgs e)
+    {
+        var q = State.Filter;
+        q.Category = Enum.TryParse<SensorCategory>(e.Value?.ToString(), out var c) ? c : null;
+        return ApplyNowAsync(q);
+    }
+
+    private Task OnAlertChanged(ChangeEventArgs e)
+    {
+        var q = State.Filter;
+        q.AlertState = Enum.TryParse<AlertState>(e.Value?.ToString(), out var a) ? a : null;
+        return ApplyNowAsync(q);
+    }
+
+    private Task ApplyNowAsync(DeviceQuery query)
+    {
+        _debounce?.Cancel();   // a pending typed search is superseded by this explicit choice
+        return State.ApplyFilterAsync(query);
+    }
+
+    private void Clear()
+    {
+        _debounce?.Cancel();
+        State.ClearFilter();
+    }
+
+    protected override void OnLiveDisposed()
+    {
+        _debounce?.Cancel();
+        _debounce?.Dispose();
+    }
+}

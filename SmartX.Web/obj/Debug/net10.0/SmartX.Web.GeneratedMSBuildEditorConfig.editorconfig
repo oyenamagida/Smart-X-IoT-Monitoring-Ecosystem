@@ -1,0 +1,144 @@
+is_global = true
+build_property.TargetFramework = net10.0
+build_property.TargetFrameworkIdentifier = .NETCoreApp
+build_property.TargetFrameworkVersion = v10.0
+build_property.TargetPlatformMinVersion = 
+build_property.UsingMicrosoftNETSdkWeb = true
+build_property.ProjectTypeGuids = 
+build_property.InvariantGlobalization = 
+build_property.PlatformNeutralAssembly = 
+build_property.EnforceExtendedAnalyzerRules = 
+build_property.EntryPointFilePath = 
+build_property._SupportedPlatformList = Linux,macOS,Windows
+build_property.RootNamespace = SmartX.Web
+build_property.RootNamespace = SmartX.Web
+build_property.ProjectDir = C:\Users\emeris\Downloads\SmartX.Web\SmartX.Web\
+build_property.EnableComHosting = 
+build_property.EnableGeneratedComInterfaceComImportInterop = 
+build_property.RazorLangVersion = 10.0
+build_property.SupportLocalizedComponentNames = 
+build_property.GenerateRazorMetadataSourceChecksumAttributes = 
+build_property.MSBuildProjectDirectory = C:\Users\emeris\Downloads\SmartX.Web\SmartX.Web
+build_property._RazorSourceGeneratorDebug = 
+build_property.EffectiveAnalysisLevelStyle = 10.0
+build_property.EnableCodeStyleSeverity = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/App.razor]
+build_metadata.AdditionalFiles.TargetPath = QXBwLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/ActiveAlertList.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xBY3RpdmVBbGVydExpc3QucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/CommandPanel.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xDb21tYW5kUGFuZWwucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/ConnectionStatus.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xDb25uZWN0aW9uU3RhdHVzLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/DeviceCard.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xEZXZpY2VDYXJkLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/DeviceFilterBar.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xEZXZpY2VGaWx0ZXJCYXIucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/DeviceList.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xEZXZpY2VMaXN0LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/EidGlyph.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xFaWRHbHlwaC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/InsightsPanel.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xJbnNpZ2h0c1BhbmVsLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/LiveEidPanel.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xMaXZlRWlkUGFuZWwucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/LiveFeed.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xMaXZlRmVlZC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/QueueHealth.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xRdWV1ZUhlYWx0aC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/Sparkline.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xTcGFya2xpbmUucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/StatusBadge.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xTdGF0dXNCYWRnZS5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/TimelineChart.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xUaW1lbGluZUNoYXJ0LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/TimelinePanel.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xUaW1lbGluZVBhbmVsLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Components/TopologyGraph.razor]
+build_metadata.AdditionalFiles.TargetPath = Q29tcG9uZW50c1xUb3BvbG9neUdyYXBoLnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Pages/Dashboard/Dashboard.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcRGFzaGJvYXJkXERhc2hib2FyZC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Pages/Index.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcSW5kZXgucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Pages/Live/Index.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcTGl2ZVxJbmRleC5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Pages/Sensors/Detail.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcU2Vuc29yc1xEZXRhaWwucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Pages/Sensors/List.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcU2Vuc29yc1xMaXN0LnJhem9y
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Pages/Sensors/Register.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcU2Vuc29yc1xSZWdpc3Rlci5yYXpvcg==
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Pages/Telemetry/View.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcVGVsZW1ldHJ5XFZpZXcucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Pages/Topology/Index.razor]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcVG9wb2xvZ3lcSW5kZXgucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Shared/MainLayout.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkXE1haW5MYXlvdXQucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Shared/NavMenu.razor]
+build_metadata.AdditionalFiles.TargetPath = U2hhcmVkXE5hdk1lbnUucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/_Imports.razor]
+build_metadata.AdditionalFiles.TargetPath = X0ltcG9ydHMucmF6b3I=
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Pages/_Host.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcX0hvc3QuY3NodG1s
+build_metadata.AdditionalFiles.CssScope = 
+
+[C:/Users/emeris/Downloads/SmartX.Web/SmartX.Web/Pages/_Layout.cshtml]
+build_metadata.AdditionalFiles.TargetPath = UGFnZXNcX0xheW91dC5jc2h0bWw=
+build_metadata.AdditionalFiles.CssScope = 

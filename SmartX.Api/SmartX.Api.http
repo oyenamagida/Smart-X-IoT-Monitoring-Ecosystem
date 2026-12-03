@@ -1,0 +1,65 @@
+@SmartX.Api_HostAddress = http://localhost:5181
+@mac = A6:CF:12:6E:9D:01
+
+### Part 1
+GET {{SmartX.Api_HostAddress}}/api/sensors
+
+### Ingest a normal reading (202, standard queue)
+POST {{SmartX.Api_HostAddress}}/api/telemetry
+Content-Type: application/json
+
+{ "macAddress": "A6:CF:12:6E:9B:01", "valueType": "Int", "metricName": "power_wattage", "value": "120" }
+
+### Ingest a critical reading (202, priority queue)
+POST {{SmartX.Api_HostAddress}}/api/telemetry
+Content-Type: application/json
+
+{ "macAddress": "A6:CF:12:6E:9B:01", "valueType": "Int", "metricName": "power_wattage", "value": "650" }
+
+### Live devices (filters: category, alertState, search)
+GET {{SmartX.Api_HostAddress}}/api/devices?category=Actuator&search=pump
+
+### One device (dictionary lookup)
+GET {{SmartX.Api_HostAddress}}/api/devices/{{mac}}
+
+### Active alerts (HashSet)
+GET {{SmartX.Api_HostAddress}}/api/alerts/active
+
+### Manual override (Stack push)
+POST {{SmartX.Api_HostAddress}}/api/commands
+Content-Type: application/json
+
+{ "type": "TurnOn", "macAddress": "{{mac}}" }
+
+### Bulk override
+POST {{SmartX.Api_HostAddress}}/api/commands
+Content-Type: application/json
+
+{ "type": "ShutAll" }
+
+### Undo (Stack pop)
+POST {{SmartX.Api_HostAddress}}/api/commands/undo
+
+### Command history
+GET {{SmartX.Api_HostAddress}}/api/commands/history
+
+### Suggested actions + insights
+GET {{SmartX.Api_HostAddress}}/api/insights
+
+### Queue depths
+GET {{SmartX.Api_HostAddress}}/api/queues/status
+
+### Demo: force a high-priority alert
+POST {{SmartX.Api_HostAddress}}/api/simulation/critical-alert
+Content-Type: application/json
+
+{ "kind": "PowerSpike" }
+
+### Demo: pause the worker, flood, then resume
+POST {{SmartX.Api_HostAddress}}/api/simulation/queue-pause?paused=true
+
+###
+POST {{SmartX.Api_HostAddress}}/api/simulation/flood?count=50
+
+###
+POST {{SmartX.Api_HostAddress}}/api/simulation/queue-pause?paused=false

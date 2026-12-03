@@ -1,0 +1,80 @@
+@page "/sensors"
+@inject ISensorApiClient SensorApi
+
+<h1>Sensors</h1>
+
+@if (_loading)
+{
+    <p>Loading sensors&hellip;</p>
+}
+else if (_error is not null)
+{
+    <div class="alert alert-error">@_error</div>
+}
+else if (_sensors.Count == 0)
+{
+    <p>No sensors registered yet. <a href="sensors/register">Register one</a>.</p>
+}
+else
+{
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>MAC Address</th>
+                <th>Category</th>
+                <th>Location</th>
+                <th>Registered</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var sensor in _sensors)
+            {
+                <tr>
+                    <td>@sensor.MacAddress</td>
+                    <td>@sensor.Category</td>
+                    <td>@FormatLocation(sensor.Location)</td>
+                    <td>@sensor.RegisteredAt.ToLocalTime()</td>
+                    <td><a href="sensors/@sensor.MacAddress">Details</a></td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<CreateSensorResponseDto> _sensors = new();
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var result = await SensorApi.GetAllAsync();
+            _sensors = result.ToList();
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not load sensors: {ex.Message}";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static string FormatLocation(DeploymentLocationDto? location)
+    {
+        if (location is null) return "—";
+
+        var parts = new List<string>();
+        var current = location;
+        while (current is not null)
+        {
+            parts.Add(current.Name);
+            current = current.ParentLocation;
+        }
+        return string.Join(" › ", parts);
+    }
+}

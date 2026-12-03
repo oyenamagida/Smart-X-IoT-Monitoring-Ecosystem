@@ -1,0 +1,66 @@
+@page "/sensors/{MacAddress}"
+@inject ISensorApiClient SensorApi
+
+<h1>Sensor Detail</h1>
+
+@if (_loading)
+{
+    <p>Loading&hellip;</p>
+}
+else if (_sensor is null)
+{
+    <p>No sensor found with MAC address <code>@MacAddress</code>.</p>
+}
+else
+{
+    <dl class="detail-list">
+        <dt>Id</dt><dd>@_sensor.Id</dd>
+        <dt>MAC Address</dt><dd>@_sensor.MacAddress</dd>
+        <dt>Category</dt><dd>@_sensor.Category</dd>
+        <dt>Registered</dt><dd>@_sensor.RegisteredAt.ToLocalTime()</dd>
+        <dt>Location</dt><dd>@FormatLocation(_sensor.Location)</dd>
+    </dl>
+
+    <h2>Attachments</h2>
+    @if (_sensor.Attachments.Count == 0)
+    {
+        <p>No attachments.</p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var attachment in _sensor.Attachments)
+            {
+                <li><a href="@attachment.Path" target="_blank">@attachment.FileName</a></li>
+            }
+        </ul>
+    }
+
+    <a href="dashboard">View live telemetry &rarr;</a>
+}
+
+@code {
+    [Parameter] public string MacAddress { get; set; } = string.Empty;
+
+    private CreateSensorResponseDto? _sensor;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sensor = await SensorApi.GetByMacAsync(MacAddress);
+        _loading = false;
+    }
+
+    private static string FormatLocation(DeploymentLocationDto? location)
+    {
+        if (location is null) return "—";
+        var parts = new List<string>();
+        var current = location;
+        while (current is not null)
+        {
+            parts.Add(current.Name);
+            current = current.ParentLocation;
+        }
+        return string.Join(" › ", parts);
+    }
+}

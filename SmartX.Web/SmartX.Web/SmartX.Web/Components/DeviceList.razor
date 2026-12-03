@@ -1,0 +1,41 @@
+@inherits LiveComponentBase
+
+<div class="panel">
+    <h3>Devices <span class="count-pill">@_devices.Count</span></h3>
+
+    @if (State.IsLoading && _devices.Count == 0)
+    {
+        <p class="muted">Loading devices…</p>
+    }
+    else if (State.LoadError is not null && _devices.Count == 0)
+    {
+        <div class="alert alert-error">@State.LoadError <button class="btn-link" @onclick="State.ResyncAsync">Retry</button></div>
+    }
+    else if (_devices.Count == 0)
+    {
+        <p class="muted">@(State.FilterActive ? "No device matches the current filter." : "No devices registered yet.")</p>
+    }
+    else
+    {
+        <div class="dev-grid">
+            @foreach (var d in _devices)
+            {
+                <DeviceCard @key="d.MacAddress"
+                            Device="d"
+                            Selected="@(string.Equals(State.SelectedMac, d.MacAddress, StringComparison.OrdinalIgnoreCase))"
+                            Flagged="State.IsFlagged(d.MacAddress)"
+                            History="@History(d)"
+                            OnSelect="OnSelect" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<DeviceStateDto> _devices => State.GetVisibleDevices();
+
+    private IReadOnlyList<double> History(DeviceStateDto d) =>
+        d.LastReading is null ? Array.Empty<double>() : State.GetHistory(d.MacAddress, d.LastReading.MetricName);
+
+    private Task OnSelect(string mac) => State.SelectDeviceAsync(mac);
+}

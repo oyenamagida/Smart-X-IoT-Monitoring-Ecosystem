@@ -1,0 +1,6 @@
+wwwroot\css\site.css
+C:\Users\emeris\.nuget\packages\microsoft.aspnetcore.app.internal.assets\10.0.12\build\..\_framework\blazor.web.js
+C:\Users\emeris\.nuget\packages\microsoft.aspnetcore.app.internal.assets\10.0.12\build\..\_framework\blazor.server.js
+C:\Users\emeris\Downloads\SmartX.Web\SmartX.Web\wwwroot\css\site.css
+C:\Users\emeris\.nuget\packages\microsoft.aspnetcore.app.internal.assets\10.0.12\_framework\blazor.web.js
+C:\Users\emeris\.nuget\packages\microsoft.aspnetcore.app.internal.assets\10.0.12\_framework\blazor.server.js

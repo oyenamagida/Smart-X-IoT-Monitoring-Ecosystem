@@ -1,0 +1,132 @@
+@inherits LiveComponentBase
+
+<div class="panel">
+    <h3>Manual override</h3>
+
+    @if (_device is null)
+    {
+        <p class="muted">Select an actuator in the device list to control it.</p>
+    }
+    else
+    {
+        <p class="cmd-target">
+            <strong>@_device.Location</strong> <span class="muted">@_device.MacAddress</span>
+        </p>
+
+        @if (_device.IsActuator)
+        {
+            <p>Current state: <span class="state-pill state-pill--@(_device.ActuatorState == true ? "on" : "off")">@(_device.ActuatorState == true ? "● ON" : "○ OFF")</span></p>
+            <div class="cmd-buttons">
+                <button class="btn-primary" disabled="@_busy" @onclick="() => SendAsync(CommandType.TurnOn)">Turn on</button>
+                <button class="btn-secondary" disabled="@_busy" @onclick="() => SendAsync(CommandType.TurnOff)">Turn off</button>
+                <button class="btn-secondary" disabled="@_busy" @onclick="() => SendAsync(CommandType.Toggle)">Toggle</button>
+            </div>
+        }
+        else
+        {
+            <p class="muted" role="note">Commands are only available for actuators. This device is a @_device.Category sensor.</p>
+            <div class="cmd-buttons">
+                <button class="btn-secondary" disabled>Turn on</button>
+                <button class="btn-secondary" disabled>Turn off</button>
+                <button class="btn-secondary" disabled>Toggle</button>
+            </div>
+        }
+    }
+
+    <div class="cmd-global">
+        <button class="btn-danger" disabled="@_busy" @onclick="() => SendAsync(CommandType.ShutAll)">Shut all actuators</button>
+        <button class="btn-secondary" disabled="@(_busy || !_canUndo)" @onclick="UndoAsync">↶ Undo last command</button>
+    </div>
+
+    @if (_feedback is not null)
+    {
+        <div class="alert @(_feedbackOk ? "alert-success" : "alert-error")" role="status">@_feedback</div>
+    }
+
+    <h4>Command history <span class="count-pill">@_history.Count</span></h4>
+    @if (_history.Count == 0)
+    {
+        <p class="muted">No commands issued yet.</p>
+    }
+    else
+    {
+        <ul class="cmd-history">
+            @foreach (var c in _history.Take(30))
+            {
+                <li @key="c.Id" class="@(c.IsUndone ? "cmd-undone" : "")">
+                    <span class="feed-time">@c.IssuedAt.ToLocalTime().ToString("HH:mm:ss")</span>
+                    <span class="cmd-type">@c.Type</span>
+                    <span class="cmd-name">@TargetName(c)</span>
+                    <span class="cmd-change">@Change(c)</span>
+                    @if (c.IsUndone)
+                    {
+                        <span class="chip chip--warn">↶ undone @c.UndoneAt?.ToLocalTime().ToString("HH:mm:ss")</span>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private bool _busy;
+    private string? _feedback;
+    private bool _feedbackOk;
+
+    private DeviceStateDto? _device => State.SelectedMac is null ? null : State.GetDevice(State.SelectedMac);
+    private IReadOnlyList<CommandResponseDto> _history => State.GetCommandHistory();
+    private bool _canUndo => _history.Any(c => !c.IsUndone);
+
+    private async Task SendAsync(CommandType type)
+    {
+        var request = new CommandRequestDto
+        {
+            Type = type,
+            MacAddress = type == CommandType.ShutAll ? null : State.SelectedMac
+        };
+
+        _busy = true;
+        _feedback = null;
+        try
+        {
+            var result = await State.IssueCommandAsync(request);
+            _feedbackOk = result.Success;
+            _feedback = result.Success
+                ? $"{type} accepted. The device state updates when the API confirms it."
+                : result.Error;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task UndoAsync()
+    {
+        _busy = true;
+        _feedback = null;
+        try
+        {
+            var result = await State.UndoLastCommandAsync();
+            _feedbackOk = result.Success;
+            _feedback = result.Success
+                ? $"Undid {result.Value?.Type}. Previous state restored."
+                : result.Error;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private string TargetName(CommandResponseDto c) =>
+        c.TargetMac is null ? "all actuators" : State.GetDevice(c.TargetMac)?.Location ?? c.TargetMac;
+
+    private static string Change(CommandResponseDto c)
+    {
+        if (c.TargetMac is not null && c.PreviousStates.TryGetValue(c.TargetMac, out var from) && c.NewStates.TryGetValue(c.TargetMac, out var to))
+            return $"{(from ? "ON" : "OFF")} → {(to ? "ON" : "OFF")}";
+
+        return $"{c.NewStates.Count} device(s) set";
+    }
+}

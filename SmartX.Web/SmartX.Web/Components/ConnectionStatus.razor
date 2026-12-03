@@ -1,0 +1,38 @@
+@inherits LiveComponentBase
+
+<div class="conn conn--@Css" role="status" aria-live="polite">
+    <span class="conn-icon" aria-hidden="true">@Icon</span>
+    <span class="conn-label">@Label</span>
+    @if (State.LoadError is not null)
+    {
+        <span class="conn-detail" title="@State.LoadError">API unreachable</span>
+    }
+    else if (State.LastSyncUtc is { } sync)
+    {
+        <span class="conn-detail">synced @sync.ToLocalTime().ToString("HH:mm:ss")</span>
+    }
+</div>
+
+@code {
+    private string Css => State.ConnectionStatus switch
+    {
+        HubConnectionStatus.Connected => "ok",
+        HubConnectionStatus.Disconnected => "down",
+        _ => "wait"
+    };
+
+    private string Icon => State.ConnectionStatus switch
+    {
+        HubConnectionStatus.Connected => "●",
+        HubConnectionStatus.Disconnected => "✖",
+        _ => "◌"
+    };
+
+    private string Label => State.ConnectionStatus switch
+    {
+        HubConnectionStatus.Connected => "Live",
+        HubConnectionStatus.Connecting => "Connecting…",
+        HubConnectionStatus.Reconnecting => "Reconnecting…",
+        _ => "Offline, retrying"
+    };
+}

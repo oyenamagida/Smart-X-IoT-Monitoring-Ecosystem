@@ -1,0 +1,60 @@
+@inherits LiveComponentBase
+@inject Microsoft.Extensions.Options.IOptions<LiveOptions> Options
+
+@* Small health indicator for the API's two queues. Polls only while this component is on screen. *@
+<div class="panel queue-health">
+    <h3>Queue health</h3>
+    @if (State.QueueStatus is { } q)
+    {
+        <div class="queue-row">
+            <span class="queue-name">Standard (FIFO)</span>
+            <span class="queue-bar"><span class="queue-fill queue-fill--std" style="width:@Pct(q.StandardDepth)%"></span></span>
+            <span class="queue-num">@q.StandardDepth</span>
+        </div>
+        <div class="queue-row">
+            <span class="queue-name">Priority</span>
+            <span class="queue-bar"><span class="queue-fill queue-fill--prio" style="width:@Pct(q.PriorityDepth)%"></span></span>
+            <span class="queue-num">@q.PriorityDepth</span>
+        </div>
+        <p class="queue-meta">
+            processed @q.TotalProcessed of @q.TotalEnqueued · @q.PriorityProcessed via priority
+            @if (q.Paused) { <span class="chip chip--warn">▮▮ worker paused</span> }
+        </p>
+    }
+    else
+    {
+        <p class="muted">No queue data yet.</p>
+    }
+</div>
+
+@code {
+    private CancellationTokenSource? _cts;
+
+    private static int Pct(int depth) => Math.Min(100, depth * 2);   // 50 packets = full bar
+
+    protected override void OnLiveInitialized()
+    {
+        _cts = new CancellationTokenSource();
+        _ = PollAsync(_cts.Token);
+    }
+
+    private async Task PollAsync(CancellationToken ct)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(1, Options.Value.QueuePollSeconds)));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+                await State.RefreshQueueAsync(ct);
+        }
+        catch (OperationCanceledException)
+        {
+            // component left the page
+        }
+    }
+
+    protected override void OnLiveDisposed()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}

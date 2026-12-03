@@ -1,0 +1,35 @@
+@inherits LiveComponentBase
+
+<div class="panel">
+    <div class="panel-title-row">
+        <h3>Timeline @(_device is null ? "" : "· " + _device.Location)</h3>
+        <div class="range-buttons" role="group" aria-label="Time range">
+            @foreach (var m in new[] { 5, 15, 60 })
+            {
+                <button class="btn-chip @(State.TimelineMinutes == m ? "btn-chip--on" : "")" @onclick="() => State.SetTimelineMinutesAsync(m)">@m min</button>
+            }
+        </div>
+    </div>
+
+    @if (_device is null)
+    {
+        <p class="muted">Select a device to see its timeline.</p>
+    }
+    else if (State.TimelineError is not null)
+    {
+        <div class="alert alert-error">@State.TimelineError</div>
+    }
+    else if (State.TimelineLoading && _readings.Count == 0)
+    {
+        <p class="muted">Loading timeline…</p>
+    }
+    else
+    {
+        <TimelineChart Readings="_readings" Metric="State.TimelineMetric" Label="@_device.Location" />
+    }
+</div>
+
+@code {
+    private DeviceStateDto? _device => State.SelectedMac is null ? null : State.GetDevice(State.SelectedMac);
+    private IReadOnlyList<SensorReading> _readings => State.GetTimeline();
+}

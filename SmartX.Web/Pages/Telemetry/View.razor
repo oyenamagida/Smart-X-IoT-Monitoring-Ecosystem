@@ -1,0 +1,131 @@
+@page "/telemetry"
+@inject ITelemetryApiClient TelemetryApi
+@inject ISensorApiClient SensorApi
+
+<h1>Telemetry</h1>
+
+<h2>Recent Readings</h2>
+<div class="form-field">
+    <label>Sensor</label>
+    <select @bind="_selectedSensorId" @bind:after="LoadHistory">
+        <option value="">-- select a sensor --</option>
+        @foreach (var sensor in _sensors)
+        {
+            <option value="@sensor.Id">@(sensor.Location?.Name ?? sensor.MacAddress) (@sensor.MacAddress)</option>
+        }
+    </select>
+</div>
+
+@if (_historyLoading)
+{
+    <p>Loading readings&hellip;</p>
+}
+else if (_selectedSensorId != Guid.Empty && _history.Count == 0)
+{
+    <p>No readings for this sensor yet.</p>
+}
+else if (_history.Count > 0)
+{
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Timestamp</th>
+                <th>Metric</th>
+                <th>Type</th>
+                <th>Value</th>
+                <th>Unit</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var reading in _history.OrderByDescending(r => r.Timestamp))
+            {
+                <tr>
+                    <td>@reading.Timestamp.ToLocalTime()</td>
+                    <td>@reading.MetricName</td>
+                    <td>@reading.ValueType</td>
+                    <td>@reading.Value</td>
+                    <td>@(reading.Unit ?? "—")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<h2>Detailed Power Comparison</h2>
+<p>Uses the one read endpoint that does exist: <code>GET api/telemetry/compare/detailed</code>.</p>
+
+<div class="form-field">
+    <label>Sensor 1 Id</label>
+    <input type="text" @bind="_sensor1" placeholder="GUID" />
+</div>
+<div class="form-field">
+    <label>Sensor 2 Id</label>
+    <input type="text" @bind="_sensor2" placeholder="GUID" />
+</div>
+<button class="btn-primary" @onclick="Compare">Compare</button>
+
+@if (_error is not null)
+{
+    <div class="alert alert-error">@_error</div>
+}
+
+@if (_result is not null)
+{
+    <pre class="raw-json">@System.Text.Json.JsonSerializer.Serialize(_result, new System.Text.Json.JsonSerializerOptions { WriteIndented = true })</pre>
+}
+
+@code {
+    private List<CreateSensorResponseDto> _sensors = new();
+    private Guid _selectedSensorId = Guid.Empty;
+    private List<SensorReading> _history = new();
+    private bool _historyLoading;
+
+    private string _sensor1 = string.Empty;
+    private string _sensor2 = string.Empty;
+    private string? _error;
+    private PowerComparisonResult? _result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sensors = (await SensorApi.GetAllAsync()).ToList();
+    }
+
+    private async Task LoadHistory()
+    {
+        _history = new List<SensorReading>();
+        if (_selectedSensorId == Guid.Empty) return;
+
+        _historyLoading = true;
+        try
+        {
+            _history = (await TelemetryApi.GetHistoryAsync(_selectedSensorId)).ToList();
+        }
+        finally
+        {
+            _historyLoading = false;
+        }
+    }
+
+    private async Task Compare()
+    {
+        _error = null;
+        _result = null;
+
+        if (!Guid.TryParse(_sensor1, out var id1) || !Guid.TryParse(_sensor2, out var id2))
+        {
+            _error = "Enter two valid sensor GUIDs.";
+            return;
+        }
+
+        try
+        {
+            _result = await TelemetryApi.GetDetailedComparisonAsync(id1, id2);
+            if (_result is null)
+                _error = "No comparison result for those sensors.";
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not reach the API: {ex.Message}";
+        }
+    }
+}

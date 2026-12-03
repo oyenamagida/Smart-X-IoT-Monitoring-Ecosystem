@@ -1,0 +1,44 @@
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<nav class="nav-menu">
+    <div class="nav-brand">Smart-X</div>
+
+    @* Both modules are plain links: navigation is client-side (no page reload), so the circuit, the shared SignalR
+       connection and the live state are all kept while moving between them. *@
+    <NavLink class="@ModuleClass(IsPart1)" href="" Match="NavLinkMatch.All">
+        Sensor Data Ingestion &amp; Telemetry
+    </NavLink>
+    <NavLink class="@ModuleClass(IsPart2)" href="live">
+        Real-Time Command Stream and History
+    </NavLink>
+    <NavLink class="@ModuleClass(IsPart3)" href="topology">
+        Network Topology and Mesh Routing
+    </NavLink>
+
+    @if (IsPart1)
+    {
+        <div class="nav-subgroup">
+            <NavLink class="nav-subitem" href="sensors/register">Register Sensor</NavLink>
+            <NavLink class="nav-subitem" href="sensors">Sensor List</NavLink>
+            <NavLink class="nav-subitem" href="dashboard">EID Dashboard</NavLink>
+            <NavLink class="nav-subitem" href="telemetry">Telemetry</NavLink>
+        </div>
+    }
+</nav>
+
+@code {
+    private string Path => "/" + Navigation.ToBaseRelativePath(Navigation.Uri).Split('?', '#')[0].TrimEnd('/');
+
+    private bool IsPart2 => Path.StartsWith("/live", StringComparison.OrdinalIgnoreCase);
+    private bool IsPart3 => Path.StartsWith("/topology", StringComparison.OrdinalIgnoreCase);
+    private bool IsPart1 => !IsPart2 && !IsPart3;
+
+    private static string ModuleClass(bool active) => active ? "nav-item nav-item--active" : "nav-item";
+
+    protected override void OnInitialized() => Navigation.LocationChanged += OnLocationChanged;
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Navigation.LocationChanged -= OnLocationChanged;
+}

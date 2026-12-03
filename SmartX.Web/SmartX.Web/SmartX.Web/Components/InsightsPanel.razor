@@ -1,0 +1,111 @@
+@inherits LiveComponentBase
+
+<div class="panel">
+    <div class="panel-title-row">
+        <h3>Suggested Actions</h3>
+        <button class="btn-link" @onclick="State.RefreshInsightsAsync">Refresh</button>
+    </div>
+
+    @if (_insights.SuggestedActions.Count == 0)
+    {
+        <p class="muted">No suggestions right now. They appear when a known pattern is triggered, for example an alert you usually react to.</p>
+    }
+    else
+    {
+        <ul class="suggestions">
+            @foreach (var s in _insights.SuggestedActions)
+            {
+                <li class="suggestion" @key="@($"{s.Action}|{s.Trigger}")">
+                    <div class="suggestion-main">
+                        <span class="suggestion-action">@s.Action</span>
+                        <span class="score" title="@s.Observations observation(s)">
+                            <span class="score-bar"><span class="score-fill" style="width:@((int)(s.Score * 100))%"></span></span>
+                            @((int)Math.Round(s.Score * 100))%
+                        </span>
+                        <button class="btn-primary btn-small" disabled="@_busyKey.Equals(Key(s))" @onclick="() => ActAsync(s)">
+                            @(s.Kind == SuggestedActionKind.Command ? "Do it" : "Search")
+                        </button>
+                    </div>
+                    <div class="suggestion-reason">@s.Reason</div>
+                    @if (_messages.TryGetValue(Key(s), out var msg))
+                    {
+                        <div class="suggestion-msg @(msg.Ok ? "suggestion-msg--ok" : "suggestion-msg--err")">@msg.Text</div>
+                    }
+                </li>
+            }
+        </ul>
+    }
+
+    <h3 class="insights-title">Automated Insights</h3>
+    @if (_insights.Insights.Count == 0)
+    {
+        <p class="muted">✔ Nothing needs attention.</p>
+    }
+    else
+    {
+        <ul class="insights">
+            @foreach (var i in _insights.Insights)
+            {
+                <li class="insight insight--@i.Severity.ToString().ToLowerInvariant()" @key="@($"{i.Title}|{i.MacAddress}")">
+                    <span class="insight-sev"><span aria-hidden="true">@Icon(i.Severity)</span> @i.Severity</span>
+                    <span class="insight-title">@i.Title</span>
+                    <span class="insight-msg">@i.Message</span>
+                </li>
+            }
+        </ul>
+    }
+    <p class="muted insights-meta">@_insights.EventsAnalysed events analysed · @_insights.TriggersLearned triggers learned</p>
+</div>
+
+@code {
+    private record Msg(bool Ok, string Text);
+
+    private string _busyKey = string.Empty;
+    private readonly Dictionary<string, Msg> _messages = new();
+
+    private InsightsResponseDto _insights => State.Insights;
+
+    private static string Key(SuggestedActionDto s) => $"{s.Action}|{s.Trigger}";
+
+    private static string Icon(InsightSeverity s) => s switch
+    {
+        InsightSeverity.Critical => "▲",
+        InsightSeverity.Warning => "◆",
+        _ => "ℹ"
+    };
+
+    // One click executes the suggestion: a Command suggestion goes through the normal commands endpoint (so it shows in
+    // the command history and arrives back via the hub); a Search suggestion applies that search as the user's filter.
+    private async Task ActAsync(SuggestedActionDto s)
+    {
+        var key = Key(s);
+        _busyKey = key;
+        _messages.Remove(key);
+
+        try
+        {
+            if (s.Kind == SuggestedActionKind.Command && s.CommandType is { } type)
+            {
+                var result = await State.IssueCommandAsync(new CommandRequestDto
+                {
+                    Type = type,
+                    MacAddress = type == CommandType.ShutAll ? null : s.TargetMac
+                });
+                _messages[key] = new Msg(result.Success, result.Success ? "Done. See the command history." : result.Error ?? "Failed.");
+            }
+            else if (s.Kind == SuggestedActionKind.Search && !string.IsNullOrWhiteSpace(s.SearchText))
+            {
+                await State.ApplyFilterAsync(new DeviceQuery { Search = s.SearchText });
+                _messages[key] = new Msg(true, "Filter applied to the device list.");
+            }
+            else
+            {
+                _messages[key] = new Msg(false, "This suggestion has no executable action.");
+            }
+        }
+        finally
+        {
+            _busyKey = string.Empty;
+        }
+    }
+}

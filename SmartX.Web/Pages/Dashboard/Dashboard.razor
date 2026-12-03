@@ -1,0 +1,136 @@
+@page "/dashboard"
+@inject ISensorApiClient SensorApi
+@inject ITelemetryApiClient TelemetryApi
+@implements IDisposable
+
+<h1>Live Dashboard</h1>
+<p class="dashboard-subtitle">
+    Configural view — a distorted shape means a metric has drifted out of
+    its normal band; a shape pinned to the center means that axis has
+    stopped reporting entirely.
+</p>
+
+@if (_loading)
+{
+    <p>Loading sensors&hellip;</p>
+}
+else if (_summaries.Count == 0)
+{
+    <p>No sensors registered yet. <a href="sensors/register">Register one</a>.</p>
+}
+else
+{
+    <div class="eid-grid">
+        @foreach (var summary in _summaries)
+        {
+            <div class="eid-card @(summary.IsFullyOffline ? "eid-card--offline" : summary.HasAnomaly ? "eid-card--anomaly" : "")">
+                <h3>@summary.DisplayName</h3>
+                <p class="eid-card-meta">@summary.MacAddress</p>
+                @if (summary.IsFullyOffline)
+                {
+                    <p class="eid-status eid-status--offline">Not reporting</p>
+                }
+                else if (summary.HasAnomaly)
+                {
+                    <p class="eid-status eid-status--anomaly">Anomaly detected</p>
+                }
+                else
+                {
+                    <p class="eid-status eid-status--normal">Nominal</p>
+                }
+                <EidGlyph Metrics="summary.Metrics" />
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<CreateSensorResponseDto> _sensors = new();
+    private List<SensorCoverageSummary> _summaries = new();
+    private bool _loading = true;
+    private System.Threading.Timer? _refreshTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+        _loading = false;
+
+        // "Updating on reasonable intervals" per the spec — swap the
+        // interval as needed once real telemetry volume is known.
+        _refreshTimer = new System.Threading.Timer(async _ => await RefreshAsync(), null,
+            TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
+    }
+
+    private async Task LoadAsync()
+    {
+        _sensors = (await SensorApi.GetAllAsync()).ToList();
+        _summaries = (await Task.WhenAll(_sensors.Select(BuildSummaryAsync))).ToList();
+    }
+
+    private async Task RefreshAsync()
+    {
+        await LoadAsync();
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task<SensorCoverageSummary> BuildSummaryAsync(CreateSensorResponseDto sensor)
+    {
+        var readings = await TelemetryApi.GetHistoryAsync(sensor.Id);
+
+        return new SensorCoverageSummary
+        {
+            MacAddress = sensor.MacAddress,
+            DisplayName = sensor.Location?.Name ?? sensor.MacAddress,
+            Metrics = BuildMetricPoints(readings),
+            LastSeen = readings.Count > 0 ? readings.Max(r => r.Timestamp) : null
+        };
+    }
+
+    // NOTE: each metric is normalized against its own observed min/max in
+    // this history window, not a domain-defined "normal" range from the
+    // backend (no such thresholds exist yet). A sensor that's been
+    // abnormal for its entire visible history will look "normal" on the
+    // glyph, since the worst value it's seen defines its own scale.
+    //
+    // GAP: readings whose ValueType isn't numeric (e.g. a boolean valve
+    // state or free text) fail double.TryParse and are silently dropped
+    // from the axis here — they just won't render. Worth handling
+    // explicitly once real non-numeric metric values are known.
+    private static List<EidMetricPoint> BuildMetricPoints(IReadOnlyList<SensorReading> readings)
+    {
+        var now = DateTime.UtcNow;
+        var staleAfter = TimeSpan.FromMinutes(5);
+
+        return readings
+            .GroupBy(r => r.MetricName)
+            .Select(g =>
+            {
+                var ordered = g.OrderBy(r => r.Timestamp).ToList();
+                var numericHistory = ordered
+                    .Select(r => double.TryParse(r.Value, out var v) ? v : (double?)null)
+                    .Where(v => v.HasValue)
+                    .Select(v => v!.Value)
+                    .ToList();
+
+                var latest = ordered[^1];
+                var isReporting = now - latest.Timestamp <= staleAfter;
+
+                var min = numericHistory.Count > 0 ? numericHistory.Min() : 0;
+                var max = numericHistory.Count > 0 ? numericHistory.Max() : 1;
+                var range = max - min == 0 ? 1 : max - min;
+
+                var normalizedHistory = numericHistory.Select(v => (v - min) / range).ToList();
+
+                return new EidMetricPoint
+                {
+                    MetricName = g.Key,
+                    IsReporting = isReporting,
+                    NormalizedValue = normalizedHistory.Count > 0 ? normalizedHistory[^1] : 0.5,
+                    RecentHistory = normalizedHistory.TakeLast(8).ToList()
+                };
+            })
+            .ToList();
+    }
+
+    public void Dispose() => _refreshTimer?.Dispose();
+}

@@ -1,0 +1,37 @@
+@inherits LiveComponentBase
+
+<div class="panel">
+    <h3>Active alerts <span class="count-pill">@_alerts.Count</span></h3>
+    @if (_alerts.Count == 0)
+    {
+        <p class="muted">✔ No active alerts or disconnects.</p>
+    }
+    else
+    {
+        <ul class="alert-list">
+            @foreach (var alert in _alerts)
+            {
+                <li class="alert-row alert-row--@(alert.AlertType == AlertType.Disconnected ? "disconnected" : "critical")" @key="alert.Key">
+                    <span class="status-icon" aria-hidden="true">@(alert.AlertType == AlertType.Disconnected ? "✖" : "▲")</span>
+                    <span class="alert-type">@Describe(alert.AlertType)</span>
+                    <span class="alert-device">@NameOf(alert.MacAddress)</span>
+                    <span class="alert-mac">@alert.MacAddress</span>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private IReadOnlyList<ActiveAlertDto> _alerts => State.GetActiveAlerts();
+
+    private string NameOf(string mac) => State.GetDevice(mac)?.Location ?? mac;
+
+    private static string Describe(AlertType type) => type switch
+    {
+        AlertType.PowerSpike => "Power spike",
+        AlertType.LowMoisture => "Low moisture",
+        AlertType.OutOfRange => "Out of range",
+        _ => "Disconnected"
+    };
+}

@@ -1,0 +1,36 @@
+@inherits LayoutComponentBase
+@inject ILiveStateService LiveState
+
+<div class="page">
+    <div class="sidebar">
+        <NavMenu />
+    </div>
+
+    <main>
+        <div class="topbar">
+            <ConnectionStatus />
+        </div>
+        <article class="content">
+            @Body
+        </article>
+    </main>
+</div>
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The layout lives as long as the circuit, so this opens the ONE shared SignalR connection exactly once,
+        // whichever page the user lands on, and it stays up across navigation.
+        if (!firstRender)
+            return;
+
+        try
+        {
+            await LiveState.StartAsync();
+        }
+        catch (Exception)
+        {
+            // Connection problems are surfaced by the status indicator; never crash the layout.
+        }
+    }
+}

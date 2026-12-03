@@ -1,0 +1,48 @@
+@page "/live"
+@inherits LiveComponentBase
+
+<h1>Real-Time Command Stream and History</h1>
+<p class="dashboard-subtitle">
+    Live telemetry pushed over SignalR, with manual overrides, undo and the engine's suggestions.
+    State on this page (filter, selected device, feed, command history) is kept when you navigate away and back.
+</p>
+
+@if (_criticalCount > 0)
+{
+    <div class="critical-banner" role="alert">
+        <span class="status-icon" aria-hidden="true">▲</span>
+        <strong>@_criticalCount CRITICAL alert@(_criticalCount == 1 ? "" : "s") active</strong>
+        <span>These readings went through the priority queue.</span>
+    </div>
+}
+
+<div class="live-top">
+    <LiveEidPanel />
+    <div class="live-side">
+        <ActiveAlertList />
+        <QueueHealth />
+    </div>
+</div>
+
+<DeviceFilterBar />
+<DeviceList />
+
+<div class="live-two">
+    <TimelinePanel />
+    <CommandPanel />
+</div>
+
+<div class="live-two">
+    <InsightsPanel />
+    <LiveFeed />
+</div>
+
+@code {
+    private int _criticalCount => State.GetActiveAlerts().Count(a => a.AlertType != AlertType.Disconnected);
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Idempotent: the layout normally started the shared connection already; this just guarantees it for direct visits.
+        await State.StartAsync();
+    }
+}
